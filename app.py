@@ -6,7 +6,14 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 
 # 🎯 Modeli yükle
-model = pickle.load(open("model.pkl", "rb"))
+@st.cache_resource
+def load_model():
+    # Only load the trusted repository checkpoint; never accept uploaded pickle files.
+    from pathlib import Path
+    with Path(__file__).with_name("model.pkl").open("rb") as f:
+        return pickle.load(f)
+
+model = load_model()
 
 # 📁 Veritabanı bağlantısı (dosya otomatik oluşur)
 conn = sqlite3.connect("tahminler.db", check_same_thread=False)
@@ -30,6 +37,7 @@ conn.commit()
 # 🌐 Streamlit ayarları
 st.set_page_config(page_title="Öğrenci Başarı Tahmini", layout="centered")
 st.title("📘 Öğrenci Başarı Tahmin Sistemi")
+st.warning("Eğitim amaçlı prototip. Modelin eğitim verisi ve doğrulama sonuçları mevcut değildir. Öğrenciler hakkında gerçek karar vermek için kullanmayın.")
 
 # 📥 Giriş alanları
 vize = st.slider("Vize Notu", 0, 100, 50)
@@ -43,7 +51,8 @@ if st.button("🎯 Tahmin Et"):
     girdi = np.array([[vize, final, yoklama, proje_teslim]])
     tahmin = model.predict(girdi)[0]
     olasiliklar = model.predict_proba(girdi)[0]
-    olasilik = olasiliklar[tahmin]
+    class_index = list(model.classes_).index(tahmin)
+    olasilik = olasiliklar[class_index]
 
     # ✅ Ekrana sonucu yaz
     if tahmin == 1:
@@ -64,7 +73,7 @@ if st.button("🎯 Tahmin Et"):
     # 📊 Grafik
     st.markdown("### 🎨 Olasılık Dağılımı")
     fig, ax = plt.subplots()
-    ax.bar(["Başarısız", "Başarılı"], olasiliklar, color=["red", "green"])
+    ax.bar(["Başarılı" if label == 1 else "Başarısız" for label in model.classes_], olasiliklar)
     ax.set_ylim(0, 1)
     ax.set_ylabel("Olasılık")
     ax.set_title("Model Tahmin Olasılıkları")
